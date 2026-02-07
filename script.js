@@ -4,6 +4,9 @@ const ctx = canvas.getContext('2d');
 canvas.width = window.innerWidth;
 canvas.height = window.innerHeight;
 
+// --- Device Detection ---
+const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+
 let gameRunning = true;
 let currentLevel = 1;
 const maxLevel = 10;
@@ -28,35 +31,46 @@ let mouse = {
     y: 0
 };
 
+// --- Touch State ---
+let touch = {
+    x: null,
+    y: null,
+    active: false
+};
+
 const bullets = [];
 const enemyBullets = [];
 const baseBulletSpeed = 5;
 const enemies = [];
 
+// --- Auto-fire mechanism for touch ---
+let lastShotTime = 0;
+const shotDelay = 150; // Milliseconds between shots
+
 const levelConfig = [
-    // level 1
-    { enemyCount: 5, enemySpeed: 0.5, enemyBulletSpeed: 3 },
-    // level 2
-    { enemyCount: 7, enemySpeed: 0.6, enemyBulletSpeed: 3.2 },
-    // level 3
-    { enemyCount: 9, enemySpeed: 0.7, enemyBulletSpeed: 3.4 },
-    // level 4
-    { enemyCount: 11, enemySpeed: 0.8, enemyBulletSpeed: 3.6 },
-    // level 5
-    { enemyCount: 13, enemySpeed: 0.9, enemyBulletSpeed: 3.8 },
-    // level 6
-    { enemyCount: 15, enemySpeed: 1.0, enemyBulletSpeed: 4.0 },
-    // level 7
-    { enemyCount: 17, enemySpeed: 1.1, enemyBulletSpeed: 4.2 },
-    // level 8
-    { enemyCount: 20, enemySpeed: 1.2, enemyBulletSpeed: 4.4 },
-    // level 9
-    { enemyCount: 23, enemySpeed: 1.3, enemyBulletSpeed: 4.6 },
-    // level 10
-    { enemyCount: 25, enemySpeed: 1.5, enemyBulletSpeed: 5.0 },
+    // level 1: Green Circles
+    { enemyCount: 5, enemySpeed: 0.5, enemyBulletSpeed: 3, enemyShape: 'circle', enemyColor: 'green' },
+    // level 2: Blue Squares
+    { enemyCount: 7, enemySpeed: 0.6, enemyBulletSpeed: 3.2, enemyShape: 'square', enemyColor: 'blue' },
+    // level 3: Red Triangles
+    { enemyCount: 9, enemySpeed: 0.7, enemyBulletSpeed: 3.4, enemyShape: 'triangle', enemyColor: 'red' },
+    // level 4: Yellow Circles
+    { enemyCount: 11, enemySpeed: 0.8, enemyBulletSpeed: 3.6, enemyShape: 'circle', enemyColor: 'yellow' },
+    // level 5: Cyan Squares
+    { enemyCount: 13, enemySpeed: 0.9, enemyBulletSpeed: 3.8, enemyShape: 'square', enemyColor: 'cyan' },
+    // level 6: Magenta Triangles
+    { enemyCount: 15, enemySpeed: 1.0, enemyBulletSpeed: 4.0, enemyShape: 'triangle', enemyColor: 'magenta' },
+    // level 7: Orange Circles
+    { enemyCount: 17, enemySpeed: 1.1, enemyBulletSpeed: 4.2, enemyShape: 'circle', enemyColor: 'orange' },
+    // level 8: Purple Squares
+    { enemyCount: 20, enemySpeed: 1.2, enemyBulletSpeed: 4.4, enemyShape: 'square', enemyColor: 'purple' },
+    // level 9: Brown Triangles
+    { enemyCount: 23, enemySpeed: 1.3, enemyBulletSpeed: 4.6, enemyShape: 'triangle', enemyColor: 'brown' },
+    // level 10: White Circles (more challenging)
+    { enemyCount: 25, enemySpeed: 1.5, enemyBulletSpeed: 5.0, enemyShape: 'circle', enemyColor: 'white' },
 ];
 
-function generateEnemies(count, speed, bulletSpeed) {
+function generateEnemies(count, speed, bulletSpeed, shape, color) {
     for (let i = 0; i < count; i++) {
         const size = Math.random() * 20 + 10;
         const x = Math.random() * (canvas.width - size * 2) + size;
@@ -68,7 +82,9 @@ function generateEnemies(count, speed, bulletSpeed) {
             speed: speed,
             bulletSpeed: bulletSpeed,
             shootInterval: Math.random() * 2000 + 1000,
-            lastShootTime: Date.now()
+            lastShootTime: Date.now(),
+            shape: shape, // Store shape
+            color: color  // Store color
         });
     }
 }
@@ -80,40 +96,71 @@ function startLevel(level) {
     enemyBullets.length = 0;
 
     const config = levelConfig[level - 1];
-    generateEnemies(config.enemyCount, config.enemySpeed, config.enemyBulletSpeed);
+    generateEnemies(config.enemyCount, config.enemySpeed, config.enemyBulletSpeed, config.enemyShape, config.enemyColor);
 }
 
+// --- Event Listeners based on device ---
 
-document.addEventListener('keydown', (e) => {
-    if (e.key === 'w' || e.key === 'W') player.move.up = true;
-    if (e.key === 's' || e.key === 'S') player.move.down = true;
-    if (e.key === 'a' || e.key === 'A') player.move.left = true;
-    if (e.key === 'd' || e.key === 'D') player.move.right = true;
-});
-
-document.addEventListener('keyup', (e) => {
-    if (e.key === 'w' || e.key === 'W') player.move.up = false;
-    if (e.key === 's' || e.key === 'S') player.move.down = false;
-    if (e.key === 'a' || e.key === 'A') player.move.left = false;
-    if (e.key === 'd' || e.key === 'D') player.move.right = false;
-});
-
-document.addEventListener('mousemove', (e) => {
-    mouse.x = e.clientX;
-    mouse.y = e.clientY;
-});
-
-document.addEventListener('mousedown', (e) => {
-    if (!gameRunning) return;
-    const angle = Math.atan2(e.clientY - player.y, e.clientX - player.x);
-    bullets.push({
-        x: player.x,
-        y: player.y,
-        size: 5,
-        speedX: Math.cos(angle) * baseBulletSpeed,
-        speedY: Math.sin(angle) * baseBulletSpeed
+if (!isMobile) {
+    // Desktop controls
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'w' || e.key === 'W') player.move.up = true;
+        if (e.key === 's' || e.key === 'S') player.move.down = true;
+        if (e.key === 'a' || e.key === 'A') player.move.left = true;
+        if (e.key === 'd' || e.key === 'D') player.move.right = true;
     });
-});
+
+    document.addEventListener('keyup', (e) => {
+        if (e.key === 'w' || e.key === 'W') player.move.up = false;
+        if (e.key === 's' || e.key === 'S') player.move.down = false;
+        if (e.key === 'a' || e.key === 'A') player.move.left = false;
+        if (e.key === 'd' || e.key === 'D') player.move.right = false;
+    });
+
+    document.addEventListener('mousemove', (e) => {
+        mouse.x = e.clientX;
+        mouse.y = e.clientY;
+    });
+
+    document.addEventListener('mousedown', (e) => {
+        if (!gameRunning) return;
+        const angle = Math.atan2(e.clientY - player.y, e.clientX - player.x);
+        bullets.push({
+            x: player.x,
+            y: player.y,
+            size: 5,
+            speedX: Math.cos(angle) * baseBulletSpeed,
+            speedY: Math.sin(angle) * baseBulletSpeed
+        });
+    });
+} else {
+    // Mobile/Tablet controls
+    canvas.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        touch.active = true;
+        const touchEvent = e.touches[0];
+        touch.x = touchEvent.clientX;
+        touch.y = touchEvent.clientY;
+    });
+
+    canvas.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        if (touch.active) {
+            const touchEvent = e.touches[0];
+            touch.x = touchEvent.clientX;
+            touch.y = touchEvent.clientY;
+        }
+    });
+
+    canvas.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        touch.active = false;
+        // Reset touch coordinates to null to prevent player from moving to last point
+        touch.x = null;
+        touch.y = null;
+    });
+}
+
 
 function checkBoundaries(entity) {
     const halfSize = entity.size / 2;
@@ -122,7 +169,6 @@ function checkBoundaries(entity) {
     if (entity.y - halfSize < 0) entity.y = halfSize;
     if (entity.y + halfSize > canvas.height) entity.y = canvas.height - halfSize;
 }
-
 
 function update() {
     if (!gameRunning) {
@@ -134,16 +180,50 @@ function update() {
         return;
     }
 
-    // Player movement with boundary checks
-    if (player.move.up) player.y -= player.speed;
-    if (player.move.down) player.y += player.speed;
-    if (player.move.left) player.x -= player.speed;
-    if (player.move.right) player.x += player.speed;
+    // --- Player Movement ---
+    if (isMobile) {
+        if (touch.active && touch.x !== null) {
+            const angleToTouch = Math.atan2(touch.y - player.y, touch.x - player.x);
+            const dist = Math.hypot(touch.x - player.x, touch.y - player.y);
+            
+            // Move player towards the touch point, but don't overshoot it
+            if (dist > player.speed) {
+                player.x += Math.cos(angleToTouch) * player.speed;
+                player.y += Math.sin(angleToTouch) * player.speed;
+            } else {
+                player.x = touch.x;
+                player.y = touch.y;
+            }
+            player.angle = angleToTouch; // Update player angle to touch direction
+        }
+    } else {
+        // Keyboard movement
+        if (player.move.up) player.y -= player.speed;
+        if (player.move.down) player.y += player.speed;
+        if (player.move.left) player.x -= player.speed;
+        if (player.move.right) player.x += player.speed;
+        // Mouse angle
+        player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+    }
     checkBoundaries(player);
 
 
-    // Player angle
-    player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+    // --- Auto Firing for Mobile ---
+    if (isMobile && touch.active) {
+        const currentTime = Date.now();
+        if (currentTime - lastShotTime > shotDelay) {
+            const angle = player.angle; // Use the player's current angle
+            bullets.push({
+                x: player.x,
+                y: player.y,
+                size: 5,
+                speedX: Math.cos(angle) * baseBulletSpeed,
+                speedY: Math.sin(angle) * baseBulletSpeed
+            });
+            lastShotTime = currentTime;
+        }
+    }
+
 
     // Bullet movement and collision (player bullets vs enemies)
     bullets.forEach((bullet, bulletIndex) => {
@@ -221,6 +301,29 @@ function update() {
     requestAnimationFrame(update);
 }
 
+function drawEnemy(enemy) {
+    ctx.fillStyle = enemy.color;
+    ctx.beginPath();
+    const halfSize = enemy.size / 2;
+
+    switch (enemy.shape) {
+        case 'circle':
+            ctx.arc(enemy.x, enemy.y, halfSize, 0, Math.PI * 2);
+            break;
+        case 'square':
+            ctx.fillRect(enemy.x - halfSize, enemy.y - halfSize, enemy.size, enemy.size);
+            break;
+        case 'triangle':
+            ctx.moveTo(enemy.x, enemy.y - halfSize);
+            ctx.lineTo(enemy.x + halfSize, enemy.y + halfSize);
+            ctx.lineTo(enemy.x - halfSize, enemy.y + halfSize);
+            ctx.closePath();
+            break;
+    }
+    ctx.fill();
+}
+
+
 function draw() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -250,10 +353,7 @@ function draw() {
     });
 
     enemies.forEach(enemy => {
-        ctx.fillStyle = 'green';
-        ctx.beginPath();
-        ctx.arc(enemy.x, enemy.y, enemy.size, 0, Math.PI * 2);
-        ctx.fill();
+        drawEnemy(enemy); // Use the new helper function
     });
 
     enemyBullets.forEach(eBullet => {
