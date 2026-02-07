@@ -141,7 +141,7 @@ if (!isMobile) {
         const touchEvent = e.touches[0];
         touch.x = touchEvent.clientX;
         touch.y = touchEvent.clientY;
-    });
+    }, { passive: false }); // Add passive: false
 
     canvas.addEventListener('touchmove', (e) => {
         e.preventDefault();
@@ -150,7 +150,7 @@ if (!isMobile) {
             touch.x = touchEvent.clientX;
             touch.y = touchEvent.clientY;
         }
-    });
+    }, { passive: false }); // Add passive: false
 
     canvas.addEventListener('touchend', (e) => {
         e.preventDefault();
@@ -158,7 +158,7 @@ if (!isMobile) {
         // Reset touch coordinates to null to prevent player from moving to last point
         touch.x = null;
         touch.y = null;
-    });
+    }, { passive: false }); // Add passive: false
 }
 
 
