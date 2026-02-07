@@ -18,12 +18,21 @@ const player = {
     angle: 0,
     speed: 5,
     health: 100,
+    hasPowerUp: false, // Add this property
     move: {
         up: false,
         down: false,
         left: false,
         right: false
     }
+};
+
+const powerUp = {
+    x: 0,
+    y: 0,
+    size: 15,
+    color: 'gold',
+    active: false
 };
 
 let mouse = {
@@ -94,6 +103,14 @@ function startLevel(level) {
     enemies.length = 0;
     bullets.length = 0;
     enemyBullets.length = 0;
+    
+    // Reset power-up status
+    player.hasPowerUp = false;
+    
+    // Spawn power-up at a random location
+    powerUp.active = true;
+    powerUp.x = Math.random() * (canvas.width - powerUp.size * 2) + powerUp.size;
+    powerUp.y = Math.random() * (canvas.height - powerUp.size * 2) + powerUp.size;
 
     const config = levelConfig[level - 1];
     generateEnemies(config.enemyCount, config.enemySpeed, config.enemyBulletSpeed, config.enemyShape, config.enemyColor);
@@ -125,13 +142,7 @@ if (!isMobile) {
     document.addEventListener('mousedown', (e) => {
         if (!gameRunning) return;
         const angle = Math.atan2(e.clientY - player.y, e.clientX - player.x);
-        bullets.push({
-            x: player.x,
-            y: player.y,
-            size: 5,
-            speedX: Math.cos(angle) * baseBulletSpeed,
-            speedY: Math.sin(angle) * baseBulletSpeed
-        });
+        shoot(angle);
     });
 } else {
     // Mobile/Tablet controls
@@ -160,6 +171,29 @@ if (!isMobile) {
         touch.y = null;
     }, { passive: false }); // Add passive: false
 }
+
+function shoot(angle) {
+    // Forward bullet
+    bullets.push({
+        x: player.x,
+        y: player.y,
+        size: 5,
+        speedX: Math.cos(angle) * baseBulletSpeed,
+        speedY: Math.sin(angle) * baseBulletSpeed
+    });
+
+    // Backward bullet if power-up is active
+    if (player.hasPowerUp) {
+        bullets.push({
+            x: player.x,
+            y: player.y,
+            size: 5,
+            speedX: Math.cos(angle + Math.PI) * baseBulletSpeed,
+            speedY: Math.sin(angle + Math.PI) * baseBulletSpeed
+        });
+    }
+}
+
 
 
 function checkBoundaries(entity) {
@@ -208,18 +242,21 @@ function update() {
     checkBoundaries(player);
 
 
+    // --- Power-up Collision Detection ---
+    if (powerUp.active) {
+        const dist = Math.hypot(player.x - powerUp.x, player.y - powerUp.y);
+        if (dist - powerUp.size - player.size / 2 < 1) {
+            powerUp.active = false;
+            player.hasPowerUp = true;
+        }
+    }
+
+
     // --- Auto Firing for Mobile ---
     if (isMobile && touch.active) {
         const currentTime = Date.now();
         if (currentTime - lastShotTime > shotDelay) {
-            const angle = player.angle; // Use the player's current angle
-            bullets.push({
-                x: player.x,
-                y: player.y,
-                size: 5,
-                speedX: Math.cos(angle) * baseBulletSpeed,
-                speedY: Math.sin(angle) * baseBulletSpeed
-            });
+            shoot(player.angle); // Use the new shoot function
             lastShotTime = currentTime;
         }
     }
@@ -324,8 +361,29 @@ function drawEnemy(enemy) {
 }
 
 
+function drawPowerUp() {
+    if (!powerUp.active) return;
+
+    ctx.fillStyle = powerUp.color;
+    ctx.beginPath();
+    ctx.save();
+    ctx.translate(powerUp.x, powerUp.y);
+    ctx.moveTo(0, 0 - powerUp.size);
+    for (let i = 0; i < 5; i++) {
+        ctx.rotate(Math.PI / 5);
+        ctx.lineTo(0, 0 - (powerUp.size * 0.5));
+        ctx.rotate(Math.PI / 5);
+        ctx.lineTo(0, 0 - powerUp.size);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+}
+
 function draw() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    drawPowerUp(); // Draw the power-up
 
     ctx.save();
     ctx.translate(player.x, player.y);
